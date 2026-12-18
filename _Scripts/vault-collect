@@ -13,13 +13,13 @@ A note you have edited in Obsidian is never overwritten. If the cluster has
 also appended to it since, the file is reported and left alone for you.
 
     VAULT    default ~/Library/Mobile Documents/iCloud~md~obsidian/Documents/obsidian
-    OUTBOX   default ~/vault-outbox
+    OUTBOX   default ~/.vault-outbox
 """
 import argparse, hashlib, json, os, shutil, subprocess, sys
 
 VAULT = os.path.expanduser(os.environ.get(
     "VAULT", "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/obsidian"))
-OUTBOX = os.path.expanduser(os.environ.get("OUTBOX", "~/vault-outbox"))
+OUTBOX = os.path.expanduser(os.environ.get("OUTBOX", "~/.vault-outbox"))
 STATE = os.path.join(VAULT, "_Agents", ".collect-state.json")
 
 
@@ -28,7 +28,9 @@ def digest(path):
 
 
 def dest_for(name):
-    if name.endswith(" day.md"):
+    # runlog writes "_day.md"; the older form used a space. Accept both so notes
+    # already sitting in the outbox still get filed to the right place.
+    if name.endswith("_day.md") or name.endswith(" day.md"):
         return os.path.join(VAULT, "_Agents", "inbox", name)
     return os.path.join(VAULT, "21 RUNS", name)
 

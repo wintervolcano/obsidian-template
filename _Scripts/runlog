@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """runlog -- record a cluster job as a vault run note, from the cluster.
 
-Writes markdown to ~/vault-outbox/. Nothing else is installed on the cluster:
+Writes markdown to ~/.vault-outbox/. Nothing else is installed on the cluster:
 no git, no vault, no daemon. Your Mac collects the outbox with vault-collect,
 so iCloud stays the only thing that ever writes the vault.
 
@@ -17,7 +17,7 @@ Launch commands are pulled from atuin so you never retype them.
 Put this in chezmoi. Per-host settings come from the environment:
     RUNLOG_VAULT     path to the vault clone on this cluster
     RUNLOG_CLUSTER   name to record (default: short hostname)
-    RUNLOG_OUTBOX    fallback dir if there is no vault clone (default: ~/vault-outbox)
+    RUNLOG_OUTBOX    fallback dir if there is no vault clone (default: ~/.vault-outbox)
     RUNLOG_AGENT     who is logging (default: $USER)
     RUNLOG_NO_PUSH   set to skip the git push
 
@@ -35,7 +35,7 @@ import argparse, datetime, glob, os, re, shutil, socket, subprocess, sys
 VAULT = os.path.expanduser(os.environ.get("RUNLOG_VAULT", ""))
 REPO = VAULT if VAULT else ""
 OUTBOX = (os.path.join(VAULT, "21 RUNS") if VAULT
-          else os.path.expanduser(os.environ.get("RUNLOG_OUTBOX", "~/vault-outbox")))
+          else os.path.expanduser(os.environ.get("RUNLOG_OUTBOX", "~/.vault-outbox")))
 CLUSTER = os.environ.get("RUNLOG_CLUSTER") or socket.gethostname().split(".")[0]
 AGENT = os.environ.get("RUNLOG_AGENT") or os.environ.get("USER", "fazal")
 STATUSES = ("queued", "running", "done", "failed", "killed")
@@ -146,9 +146,16 @@ def outbox():
     return OUTBOX
 
 
+def slug(x):
+    """Filename-safe field. Keeps dots (the date needs them), turns whitespace and
+    path separators into underscores, so nothing in the outbox has a space in it."""
+    return re.sub(r"[\s/\\]+", "_", str(x or "").strip()).strip("_") or "unknown"
+
+
 def note_path(job_id, target, when=None):
     when = when or now()
-    name = "%s %s %s %s.md" % (when.strftime("%Y.%m.%d"), CLUSTER, job_id, target)
+    name = "%s_%s_%s_%s.md" % (when.strftime("%Y.%m.%d"), slug(CLUSTER),
+                               slug(job_id), slug(target))
     return os.path.join(outbox(), name)
 
 
@@ -306,7 +313,7 @@ def cmd_day(a):
         sys.exit("atuin returned nothing (not installed, or no history today)")
     d = os.path.join(VAULT, "_Agents", "inbox") if VAULT else outbox()
     os.makedirs(d, exist_ok=True)
-    path = os.path.join(d, "%s %s day.md" % (now().strftime("%Y.%m.%d"), CLUSTER))
+    path = os.path.join(d, "%s_%s_day.md" % (now().strftime("%Y.%m.%d"), slug(CLUSTER)))
     groups = {}
     for r in rows:
         groups.setdefault(r["cwd"], []).append(r)

@@ -139,11 +139,82 @@ history, job id and state from one call to the scheduler, cluster from the hostn
 background.
 
 It needs [atuin](https://atuin.sh) for the command history, and either slurm or HTCondor.
-Set `RUNLOG_OUTBOX` to a folder on the cluster, make that folder a small private git repo,
-and run `vault-collect` on your own machine to drain it into `21 RUNS/`.
 
-The reason it is a separate repo: cluster scratch disks are often readable by every user
-on the machine. Do not clone your notes there.
+Notes are named `YYYY.MM.DD_cluster_jobid_target.md`, underscores rather than spaces,
+because the only place you ever type one is a shell.
+
+### Setting it up
+
+The clusters never see your vault. They push to a tiny separate repo holding run notes
+and nothing else, because cluster scratch is often readable by every other user on the
+machine.
+
+**1. A private repo for the outbox.** Call it whatever you like, then on your own
+machine:
+
+```bash
+git clone git@github.com:<you>/<outbox-repo>.git ~/.vault-outbox
+cd ~/.vault-outbox && git commit --allow-empty -qm "outbox" && git push -q
+```
+
+The empty commit gives it a `main` branch, which saves a confusing error on the first
+real run note.
+
+**2. A deploy key, not your GitHub key.**
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/outbox_deploy -C "outbox deploy" -N ""
+```
+
+Add the `.pub` to that repo under Settings, Deploy keys, and **tick "Allow write
+access"**. Without the tick the clusters can clone but never push, and `runlog` fails
+at the last step. One key for every cluster is fine; a machine you stop trusting costs
+you one key and nothing else.
+
+**3. Both scripts onto your own machine**, and into chezmoi so they reach the clusters:
+
+```bash
+mkdir -p ~/.local/bin
+cp _Scripts/runlog _Scripts/vault-collect ~/.local/bin/
+chmod +x ~/.local/bin/runlog ~/.local/bin/vault-collect
+chezmoi add ~/.local/bin/runlog ~/.local/bin/vault-collect
+```
+
+Test the local half before any cluster is involved. `vault-collect --dry-run` should
+pull the empty outbox and report `0 new`.
+
+**4. On each cluster**, once:
+
+```bash
+# copy ~/.ssh/outbox_deploy over from your machine first, then:
+chmod 600 ~/.ssh/outbox_deploy
+cat >> ~/.ssh/config <<'CFG'
+
+Host github-outbox
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/outbox_deploy
+  IdentitiesOnly yes
+CFG
+chmod 600 ~/.ssh/config
+
+git clone github-outbox:<you>/<outbox-repo>.git ~/.vault-outbox
+chezmoi update                       # or chezmoi init --apply <dotfiles>
+echo 'export RUNLOG_CLUSTER=<name>' >> ~/.zshrc
+```
+
+`IdentitiesOnly yes` is what stops this key being offered to anything else.
+`RUNLOG_CLUSTER` is only needed when `hostname -s` gives something unhelpful like
+`login01`.
+
+**Leave `RUNLOG_VAULT` unset on a cluster.** That is what puts `runlog` in outbox mode.
+If it is set, runlog will look for a vault that is not there.
+
+Check with `git -C ~/.vault-outbox push`, which should not prompt for anything.
+
+**5. Back on your machine**, `vault-collect` pulls the outbox and files each note into
+`21 RUNS/`. It never overwrites a note you have edited in Obsidian; if the cluster also
+appended to one, it prints `HELD` and leaves both copies alone.
 
 ## Agents
 

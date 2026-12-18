@@ -58,7 +58,7 @@ A `## Log` heading, then timestamped entries, newest first:
 Nobody writes into this folder from a cluster, and no cluster holds a clone of
 the vault. Cluster scratch is often readable by every user on the machine.
 
-On a cluster, `runlog` writes to `~/vault-outbox/` and pushes that outbox repo,
+On a cluster, `runlog` writes to `~/.vault-outbox/` and pushes that outbox repo,
 which contains run notes and nothing else. On your own machine, `vault-collect`
 pulls the outbox and files the notes here. The outbox is append-only from the
 clusters and your machine never writes to it, so the pull is always a
